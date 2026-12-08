@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Bite's Bakery — Public Correspondence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <div class="brandline">
+        <span class="brand-mark">@BITE_XYZ</span>
+        <span class="brand-name">BITE'S BAKERY</span>
+        <span class="brand-divider"></span>
+        <span class="channel">PUBLIC CHANNEL 01</span>
+      </div>
+      <div class="status"><i class="status-dot"></i><span>CHANNEL OPEN</span></div>
+    </header>
+
+    <section class="intro">
+      <p class="eyebrow">WAVESLINE // CORRESPONDENCE NODE</p>
+      <h1>Letters to the Bakery</h1>
+      <p class="lede">A little place to leave a note before you go.<br>Messages are received and kept here with care.</p>
+      <div class="signal-rule"><span></span><b>✦</b><span></span></div>
+    </section>
+
+    <section class="compose-panel" aria-labelledby="compose-title">
+      <div class="compose-rail">
+        <div class="section-heading">
+          <div><p class="eyebrow">OUTGOING TRANSMISSION</p><h2 id="compose-title">Leave a letter</h2></div>
+          <span class="micro-tag">Your note will appear in this local preview.</span>
+        </div>
+      </div>
+      <div class="compose-workspace">
+      <form id="letter-form">
+        <label>CALLSIGN <input id="sender" maxlength="32" placeholder="How should we address you?" required></label>
+        <label class="subject-field">SUBJECT <span class="optional">OPTIONAL</span><input id="subject" maxlength="48" placeholder="A small heading"></label>
+        <label class="website-field" aria-hidden="true">Leave this field empty<input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></label>
+        <label>MESSAGE <textarea id="message" maxlength="600" rows="4" placeholder="Write something you'd like to leave behind..." required></textarea></label>
+        <div class="form-bottom">
+          <span class="char-count" id="char-count">0 / 600</span>
+          <button class="send-button" type="submit"><span>TRANSMIT MESSAGE</span><b>↗</b></button>
+        </div>
+      </form>
+      </div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="entries-section">
+      <div class="section-heading entries-heading">
+        <div><p class="eyebrow">INCOMING TRANSMISSIONS</p><h2>Recent entries</h2></div>
+        <span class="micro-tag"><span id="received-count">00</span> / RECEIVED</span>
+      </div>
+      <div class="entry-toolbar">
+        <span id="entry-count">Access the records here.</span>
+        <div class="toolbar-actions">
+          <label class="sort-label" for="sort">SORT</label>
+          <select id="sort" aria-label="Sort entries"><option value="newest">NEWEST</option><option value="oldest">OLDEST</option><option value="kudos">MOST KUDOS</option></select>
+          <button id="archive-toggle" class="text-button" type="button">VIEW ARCHIVE ↗</button>
+        </div>
+      </div>
+      <div id="entries" class="entries" aria-live="polite"></div>
+      <nav class="pagination" id="pagination" aria-label="Entry pages"></nav>
+      <p class="empty-state" id="empty-state" hidden>No transmissions yet. You could be the first to leave a letter.</p>
+    </section>
+
+    <footer class="footer">
+      <span>END OF CHANNEL</span><span class="footer-center">@BITE_XYZ</span><span>CONNECTION STABLE <i class="status-dot"></i></span>
+    </footer>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>
