@@ -1,24 +1,70 @@
 (() => {
-  // A fresh storage key ensures the final preview opens without any earlier test messages.
-  const KEY = "bites-bakery-guestbook-v6";
+  // Supabase public project configuration. The publishable key is intended for browser use;
+  // database access is restricted by the table's Row Level Security policies.
+  const SUPABASE_URL = "https://wxtqzrmmcdalbddqlysj.supabase.co";
+  const SUPABASE_KEY = "sb_publishable__NSFX-VOvXc8HuSHmss4Fg_E767hU_T";
   const PAGE_SIZE = 3;
-  let entries = load();
+  let entries = [];
   let page = 1, archive = false;
+  let loading = true;
   const $ = id => document.getElementById(id);
   const list = $("entries"), pagination = $("pagination");
-  function load(){ try { const x=JSON.parse(localStorage.getItem(KEY)); return Array.isArray(x)?x:[]; } catch { return []; } }
-  function save(){ try { localStorage.setItem(KEY,JSON.stringify(entries)); } catch {} }
-  function dateLabel(value){ return new Intl.DateTimeFormat(undefined,{year:"numeric",month:"short",day:"2-digit"}).format(new Date(value)).toUpperCase(); }
-  function sorted(){ const mode=$("sort").value; return [...entries].sort((a,b)=>mode==="oldest"?new Date(a.date)-new Date(b.date):mode==="kudos"?b.kudos-a.kudos:new Date(b.date)-new Date(a.date)); }
-  function render(){
+  const headers = {
+    "apikey": SUPABASE_KEY,
+    "Authorization": `Bearer ${SUPABASE_KEY}`,
+    "Content-Type": "application/json"
+  };
+  async function api(path, options={}) {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+      ...options,
+      headers: {...headers, ...(options.headers || {})}
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(`Supabase request failed (${response.status}): ${detail}`);
+    }
+    if (response.status === 204) return null;
+    return response.json();
+  }
+  function normalize(row) {
+    return {
+      id: Number(row.id),
+      name: row.name,
+      subject: row.subject || "",
+      message: row.message,
+      date: row.created_at,
+      kudos: Number(row.kudos) || 0
+    };
+  }
+  async function load() {
+    try {
+      const rows = await api("guestbook_messages?select=id,name,subject,message,created_at,kudos&order=created_at.desc");
+      entries = rows.map(normalize);
+      render();
+    } catch (error) {
+      console.error(error);
+      $("entry-count").textContent = "Unable to access the records.";
+      toast("COULD NOT LOAD MESSAGES — PLEASE REFRESH");
+    } finally {
+      loading = false;
+    }
+  }
+  function dateLabel(value) {
+    return new Intl.DateTimeFormat(undefined,{year:"numeric",month:"short",day:"2-digit"}).format(new Date(value)).toUpperCase();
+  }
+  function sorted() {
+    const mode=$("sort").value;
+    return [...entries].sort((a,b)=>mode==="oldest"?new Date(a.date)-new Date(b.date):mode==="kudos"?b.kudos-a.kudos:new Date(b.date)-new Date(a.date));
+  }
+  function render() {
     const all=sorted(), totalPages=Math.max(1,Math.ceil(all.length/PAGE_SIZE));
     page=Math.min(page,totalPages);
     const visible=archive?all.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE):all.slice(0,PAGE_SIZE);
-    $("entry-count").textContent="Access the records here.";
+    $("entry-count").textContent=loading ? "Receiving transmissions…" : `${entries.length} ${entries.length===1?"RECORD":"RECORDS"} IN ARCHIVE`;
     $("received-count").textContent=String(entries.length).padStart(2,"0");
     $("empty-state").hidden=visible.length!==0;
     list.innerHTML="";
-    visible.forEach((e,i)=>{
+    visible.forEach(e=>{
       const card=document.createElement("article"); card.className="entry";
       const top=document.createElement("div"); top.className="entry-top";
       const id=document.createElement("span"); id.className="entry-id"; id.textContent="TRANSMISSION No. "+String(e.id).padStart(4,"0");
@@ -31,13 +77,22 @@
       const controls=document.createElement("div");controls.style.display="flex";controls.style.alignItems="center";controls.style.gap="10px";
       const received=document.createElement("span");received.className="received";received.textContent="RECEIVED";
       const kudos=document.createElement("button");kudos.type="button";kudos.className="kudos";kudos.setAttribute("aria-label","Give kudos to "+e.name);
-      kudos.innerHTML='<span class="heart">♡</span><span>KUDOS</span><span>'+e.kudos+'</span>';
-      kudos.addEventListener("click",()=>{
-        e.kudos+=1;
-        save();
-        kudos.innerHTML='<span class="heart" aria-hidden="true">♡</span><span>KUDOS</span><span>'+e.kudos+'</span>';
-        kudos.classList.remove("liked");
-        kudos.setAttribute("aria-label","Give kudos to "+e.name+". Total: "+e.kudos);
+      const updateKudosLabel=()=>{kudos.innerHTML='<span class="heart" aria-hidden="true">♡</span><span>KUDOS</span><span>'+e.kudos+'</span>';kudos.setAttribute("aria-label","Give kudos to "+e.name+". Total: "+e.kudos);};
+      updateKudosLabel();
+      kudos.addEventListener("click", async ()=>{
+        if(kudos.disabled) return;
+        kudos.disabled=true;
+        try {
+          const result=await api("rpc/increment_guestbook_kudos",{
+            method:"POST", body:JSON.stringify({message_id:e.id})
+          });
+          e.kudos=Number(result);
+          updateKudosLabel();
+          if($("sort").value==="kudos") render();
+        } catch(error) {
+          console.error(error);
+          toast("KUDOS COULD NOT BE SAVED");
+        } finally { kudos.disabled=false; }
       });
       controls.append(received,kudos);bottom.append(sig,controls);card.append(bottom);
       list.append(card);
@@ -67,11 +122,8 @@
     try {
       const AudioCtx=window.AudioContext||window.webkitAudioContext;
       if(!AudioCtx) return;
-      const ctx=new AudioCtx();
-      const oscillator=ctx.createOscillator();
-      const gain=ctx.createGain();
-      oscillator.type="sine";
-      oscillator.frequency.setValueAtTime(880,ctx.currentTime);
+      const ctx=new AudioCtx(), oscillator=ctx.createOscillator(), gain=ctx.createGain();
+      oscillator.type="sine"; oscillator.frequency.setValueAtTime(880,ctx.currentTime);
       gain.gain.setValueAtTime(0.0001,ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.028,ctx.currentTime+0.018);
       gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.22);
@@ -80,27 +132,44 @@
       oscillator.onended=()=>ctx.close();
     } catch {}
   }
-  let formStartedAt=null;
-  let lastSubmissionAt=0;
+  let formStartedAt=null, lastSubmissionAt=0;
   $("letter-form").addEventListener("input",()=>{if(formStartedAt===null)formStartedAt=Date.now();});
-  $("letter-form").addEventListener("submit",e=>{
+  $("letter-form").addEventListener("submit",async e=>{
     e.preventDefault();
     const name=$("sender").value.trim(), subject=$("subject").value.trim(), message=$("message").value.trim();
     const honeypot=$("website");
-    // Lightweight client-side bot friction for this local prototype only.
     if(honeypot && honeypot.value.trim()) return;
     if(formStartedAt===null || Date.now()-formStartedAt<1200){toast("PLEASE TAKE A MOMENT BEFORE TRANSMITTING");return;}
     if(Date.now()-lastSubmissionAt<20000){toast("PLEASE WAIT BEFORE SENDING ANOTHER MESSAGE");return;}
     if(!name||!message){toast("PLEASE COMPLETE THE REQUIRED FIELDS");return;}
-    lastSubmissionAt=Date.now();
     if(name.length>32 || subject.length>48 || message.length>600){toast("PLEASE SHORTEN YOUR MESSAGE");return;}
-    const nextId=Math.max(0,...entries.map(x=>Number(x.id)||0))+1;
-    entries.unshift({id:nextId,name,subject,message,date:new Date().toISOString(),kudos:0,liked:false});
-    save();archive=false;page=1;$("sort").value="newest";render();
-    const first=list.firstElementChild;if(first){const sweep=document.createElement("span");sweep.className="signal-sweep";first.append(sweep);}
-    $("letter-form").reset();formStartedAt=null;$("char-count").textContent="0 / 600";
-    toast("LETTER RECEIVED");
-    playPing();
+    const submit=$("letter-form").querySelector('[type="submit"]');
+    lastSubmissionAt=Date.now(); if(submit) submit.disabled=true;
+    try {
+      const inserted=await api("guestbook_messages",{
+        method:"POST",
+        headers:{"Prefer":"return=representation"},
+        body:JSON.stringify({name,subject,message})
+      });
+      const fresh=normalize(inserted[0]);
+      entries.unshift(fresh); archive=false; page=1; $("sort").value="newest"; render();
+      const first=list.firstElementChild;
+      if(first){const sweep=document.createElement("span");sweep.className="signal-sweep";first.append(sweep);}
+      $("letter-form").reset();formStartedAt=null;$("char-count").textContent="0 / 600";
+      toast("LETTER RECEIVED"); playPing();
+    } catch(error) {
+      console.error(error);
+      toast("TRANSMISSION FAILED — PLEASE TRY AGAIN");
+    } finally { if(submit) submit.disabled=false; }
   });
-  render();
+  load();
+  // Refresh the public feed periodically so other visitors' submissions appear without reloading.
+  setInterval(async ()=>{
+    try {
+      const rows=await api("guestbook_messages?select=id,name,subject,message,created_at,kudos&order=created_at.desc");
+      const incoming=rows.map(normalize);
+      const changed=incoming.length!==entries.length || incoming.some((x,i)=>!entries[i] || x.id!==entries[i].id || x.kudos!==entries[i].kudos);
+      if(changed){entries=incoming;render();}
+    } catch(error) { console.warn("Background guestbook refresh failed",error); }
+  },15000);
 })();
